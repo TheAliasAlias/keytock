@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=KeyTock
+GenericName=Keyboard Sound Player
+Comment=Keyboard sounds with per-key volumes and pitch variation
+Exec=@EXEC@
+Icon=keytock
+Terminal=false
+Categories=Utility;
+Keywords=keyboard;sounds;typing;mechanical;click;thock;
+StartupNotify=true
+StartupWMClass=KeyTock
