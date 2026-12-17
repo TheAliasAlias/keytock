@@ -6,6 +6,7 @@ import argparse
 import logging
 import os
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from .config import (  # noqa: E402
     Settings,
     SoundRefError,
     builtin_ref,
+    custom_path_key,
     default_sounds,
     parse_builtin_ref,
     resolve_sound_ref,
@@ -48,7 +50,8 @@ from .resources import (  # noqa: E402
     APP_NAME,
     ICON_64,
     ICON_128,
-    ICON_MUTED_64,
+    ICON_TRAY_64,
+    ICON_TRAY_MUTED_64,
     VERSION,
 )
 
@@ -616,10 +619,14 @@ class KeyTockController:
             return
 
         theme = Gtk.IconTheme.get_default()
-        active_in_theme = theme is not None and theme.has_icon("keytock")
-        muted_in_theme = theme is not None and theme.has_icon("keytock-muted")
-        self._tray_icon_active = "keytock" if active_in_theme else str(ICON_64)
-        self._tray_icon_muted = "keytock-muted" if muted_in_theme else str(ICON_MUTED_64)
+        active_in_theme = theme is not None and theme.has_icon("keytock-symbolic")
+        muted_in_theme = theme is not None and theme.has_icon("keytock-muted-symbolic")
+        # Symbolic names/paths are recolored by the Cinnamon panel, keeping the
+        # tray glyph monochrome (black or white to match the panel text color).
+        self._tray_icon_active = "keytock-symbolic" if active_in_theme else str(ICON_TRAY_64)
+        self._tray_icon_muted = (
+            "keytock-muted-symbolic" if muted_in_theme else str(ICON_TRAY_MUTED_64)
+        )
         initial_icon = (
             self._tray_icon_active if self.settings.enabled else self._tray_icon_muted
         )
@@ -903,14 +910,40 @@ class KeyTockController:
                 pass
         menu = Gtk.Menu()
         current = self.settings.sounds[kind]
+        current_is_custom = parse_builtin_ref(current) is None
         for preset, preset_label in PRESET_LABELS.items():
             ref = builtin_ref(preset, kind)
             prefix = "✓  " if ref == current else "    "
             item = Gtk.MenuItem(label=f"{prefix}{preset_label}")
             item.connect("activate", self._on_builtin_selected, kind, preset)
             menu.append(item)
+
+        saved = list(self.settings.custom_sounds)
+        if saved:
+            menu.append(Gtk.SeparatorMenuItem())
+            heading = Gtk.MenuItem(label="Saved custom sounds")
+            heading.set_sensitive(False)
+            menu.append(heading)
+            name_counts = Counter(Path(ref).expanduser().name or ref for ref in saved)
+            for ref in saved:
+                path = Path(ref).expanduser()
+                name = path.name or ref
+                if name_counts[name] > 1:
+                    name = f"{name}  ({path.parent.name})"
+                if not path.is_file():
+                    name = f"{name} (missing)"
+                prefix = (
+                    "✓  "
+                    if current_is_custom and custom_path_key(current) == custom_path_key(ref)
+                    else "    "
+                )
+                item = Gtk.MenuItem(label=f"{prefix}{name}")
+                item.set_tooltip_text(str(path))
+                item.connect("activate", self._on_saved_custom_selected, kind, ref)
+                menu.append(item)
+
         menu.append(Gtk.SeparatorMenuItem())
-        custom_label = "Change audio file…" if parse_builtin_ref(current) is None else "Choose audio file…"
+        custom_label = "Change audio file…" if current_is_custom else "Choose audio file…"
         custom_item = Gtk.MenuItem(label=f"    {custom_label}")
         custom_item.connect("activate", lambda _item, k=kind: self._choose_custom_sound(k))
         menu.append(custom_item)
@@ -923,6 +956,25 @@ class KeyTockController:
         if self.settings.sounds[kind] == ref:
             return
         self.settings.sounds[kind] = ref
+        self._apply_sound_change(kind)
+
+    def _on_saved_custom_selected(self, _item: Gtk.MenuItem, kind: str, ref: str) -> None:
+        current = self.settings.sounds[kind]
+        if (parse_builtin_ref(current) is None
+                and custom_path_key(current) == custom_path_key(ref)):
+            return
+        try:
+            path = Path(ref).expanduser().resolve()
+            self.engine.load(path)
+        except (OSError, AudioError) as exc:
+            self._show_error(
+                "That saved sound is unavailable",
+                f"{exc}\n\nUse “Choose audio file…” to locate it again, or pick another sound.",
+            )
+            return
+        absolute = str(path)
+        self.settings.sounds[kind] = absolute
+        self.settings.remember_custom_sound(absolute)
         self._apply_sound_change(kind)
 
     def _choose_custom_sound(self, kind: str) -> None:
@@ -943,10 +995,19 @@ class KeyTockController:
         chooser.add_filter(audio_filter)
 
         current = self.settings.sounds[kind]
+        start_folder: Path | None = None
         if parse_builtin_ref(current) is None:
             current_path = Path(current).expanduser()
             if current_path.exists():
-                chooser.set_current_folder(str(current_path.parent))
+                start_folder = current_path.parent
+        if start_folder is None:
+            for saved in self.settings.custom_sounds:
+                saved_path = Path(saved).expanduser()
+                if saved_path.is_file():
+                    start_folder = saved_path.parent
+                    break
+        if start_folder is not None:
+            chooser.set_current_folder(str(start_folder))
 
         def on_response(dialog, response_id):
             filename = dialog.get_filename() if response_id == Gtk.ResponseType.ACCEPT else None
@@ -969,7 +1030,9 @@ class KeyTockController:
                 f"{exc}\n\nTry a WAV, OGG, MP3 or FLAC audio file.",
             )
             return
-        self.settings.sounds[kind] = str(path)
+        absolute = str(path)
+        self.settings.sounds[kind] = absolute
+        self.settings.remember_custom_sound(absolute)
         self._apply_sound_change(kind)
 
     def _apply_sound_change(self, kind: str) -> None:

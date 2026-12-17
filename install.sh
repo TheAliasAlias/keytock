@@ -29,12 +29,18 @@ refresh_caches() {
     fi
 }
 
+ICON_NAMES="keytock keytock-muted keytock-symbolic keytock-muted-symbolic"
+
 remove_icons() {
-    rm -f "$ICON_ROOT/scalable/apps/keytock.svg" "$ICON_ROOT/scalable/apps/keytock-muted.svg"
+    local name
+    for name in $ICON_NAMES; do
+        rm -f "$ICON_ROOT/scalable/apps/${name}.svg"
+    done
     local size
     for size in 24 32 48 64 128 256; do
-        rm -f "$ICON_ROOT/${size}x${size}/apps/keytock.png"
-        rm -f "$ICON_ROOT/${size}x${size}/apps/keytock-muted.png"
+        for name in $ICON_NAMES; do
+            rm -f "$ICON_ROOT/${size}x${size}/apps/${name}.png"
+        done
     done
 }
 
@@ -127,12 +133,14 @@ if [ -e "$LAUNCHER" ] && [ ! -L "$LAUNCHER" ]; then
 fi
 ln -sfn "$DATA_DIR/bin/keytock" "$LAUNCHER"
 
-# Icons (active and paused tray variants)
-cp "$SOURCE_DIR/assets/keytock.svg" "$ICON_ROOT/scalable/apps/keytock.svg"
-cp "$SOURCE_DIR/assets/keytock-muted.svg" "$ICON_ROOT/scalable/apps/keytock-muted.svg"
+# Icons: colour app icons, plus monochrome symbolic tray variants (active/paused)
+for name in $ICON_NAMES; do
+    cp "$SOURCE_DIR/assets/${name}.svg" "$ICON_ROOT/scalable/apps/${name}.svg"
+done
 for size in 24 32 48 64 128 256; do
-    cp "$SOURCE_DIR/assets/keytock-${size}.png" "$ICON_ROOT/${size}x${size}/apps/keytock.png"
-    cp "$SOURCE_DIR/assets/keytock-muted-${size}.png" "$ICON_ROOT/${size}x${size}/apps/keytock-muted.png"
+    for name in $ICON_NAMES; do
+        cp "$SOURCE_DIR/assets/${name}-${size}.png" "$ICON_ROOT/${size}x${size}/apps/${name}.png"
+    done
 done
 
 # Desktop entry, written with the absolute launcher path.

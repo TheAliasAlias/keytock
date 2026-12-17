@@ -49,7 +49,7 @@ widgets.
 | `keytock/autostart.py` | XDG autostart desktop entry creation/removal and `Exec` quoting. |
 | `keytock/resources.py` | App identity (`io.github.keytock.KeyTock`), version, asset/sound paths. |
 | `tools/generate_sounds.py` | Deterministic synthesis of the 12 built-in WAV sounds. |
-| `tools/make_icons.py` | Rasterizes the active and muted SVG icons into PNG sizes. |
+| `tools/make_icons.py` | Rasterizes the colour and symbolic (active/muted) SVG icons into PNG sizes. |
 | `data/io.github.keytock.KeyTock.desktop.in` | Desktop-entry template used by `install.sh`. |
 
 ## Threads and ownership
@@ -219,6 +219,25 @@ and match their category, and unknown values fall back to defaults. Saves write
 a temporary file next to the target and `os.replace` it, so a crash cannot leave
 a half-written config.
 
+`custom_sounds` is a most-recently-used list of up to
+`MAX_SAVED_CUSTOM_SOUNDS = 12` custom audio paths, shared by all four sound
+menus. On load, non-strings, blanks, built-in references and duplicate paths are
+dropped (comparison uses `custom_path_key`, which expands `~` and normalizes the
+path). Any custom path currently selected in `sounds` is merged into the list
+even if it was missing from the saved list, so older settings files and
+hand-edited configs never lose access to the current custom sound. Choosing a
+custom file (or selecting one from a row's menu) calls
+`Settings.remember_custom_sound`, which moves it to the front and trims the
+tail. Selecting a built-in sound leaves the remembered list untouched, which is
+what makes switching back and forth between custom setups and built-ins cheap.
+
+A row's sound menu is built on each click: the three built-ins, then a disabled
+"Saved custom sounds" heading with the remembered files (checkmark on the
+current selection, parent-folder suffix when two files share a basename,
+`(missing)` suffix when the file is absent), then **Choose audio file…**.
+Selecting a missing entry shows an error dialog and does not change the current
+sound; missing files are never decoded in the menu-building path.
+
 The UI marks settings dirty and flushes via a 200 ms debounce; quitting flushes
 synchronously. `autostart.py` writes an XDG desktop entry with the installed
 launcher (or, from a checkout, the current Python interpreter plus
@@ -257,12 +276,24 @@ AppIndicator3 fallback). Its menu is:
 3. **Quit KeyTock** — invokes `_quit`, which stops the backend, flushes settings,
    stops the audio worker and quits the application.
 
-While disabled, the tray uses `assets/keytock-muted-*.png` (or the installed
-`keytock-muted` theme icon) and a "paused" title. When started from a checkout
-without installed icons, absolute PNG paths are passed to the indicator; the
-icon theme's installed names are used after `install.sh`. Closing the window
-hides it and sends a one-time desktop notification; if AppIndicator is
-unavailable, closing quits instead of trapping a hidden process.
+The tray deliberately does **not** use the colour app logo. It uses the
+monochrome symbolic assets `assets/keytock-symbolic.svg` / `.png` (keycap, bars
+and sound waves) and `assets/keytock-muted-symbolic.svg` / `.png` (keycap, bars
+and a slash) so Cinnamon's tray can recolor the glyph to match the panel
+foreground: black on light panels, white on dark panels. After `install.sh` the
+indicator is given the icon-theme names `keytock-symbolic` and
+`keytock-muted-symbolic`; when run from a checkout without those icons
+installed, it gets absolute paths to the `*-symbolic-64.png` files. The
+`symbolic` token in the name matters: the Cinnamon status-icon handler switches
+such files from full-colour bitmap loading to symbolic/GFileIcon recolouring.
+This was verified via the exported StatusNotifierItem properties (`IconName`
+switches between the active and muted symbolic icon, and the title becomes
+"KeyTock — paused"). The colour app icons remain in use for the window, desktop
+entry and menu launcher.
+
+Closing the window hides it and sends a one-time desktop notification; if
+AppIndicator is unavailable, closing quits instead of trapping a hidden
+process.
 
 ## Shutdown sequence
 
@@ -291,7 +322,8 @@ The unit suite uses stdlib `unittest` and avoids real audio devices or displays:
   fallback, a fake sink for playback/failure recovery, and buffer-constant
   regression guards.
 - Asset checks: all 12 WAVs have valid format, duration, peak/RMS and activity;
-  all active and muted icons exist.
+  all colour and symbolic active/muted icons exist; and custom-sound memory
+  validation, MRU ordering, deduplication, capping and legacy-config merging.
 
 Manual/integration verification performed during development went further:
 live X RECORD capture with XTest-injected keys into PipeWire output, real

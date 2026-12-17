@@ -9,7 +9,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 SIZES = (24, 32, 48, 64, 128, 256)
-ICONS = ("keytock", "keytock-muted")
+ICONS = (
+    "keytock",
+    "keytock-muted",
+    "keytock-symbolic",
+    "keytock-muted-symbolic",
+)
 
 
 def main() -> int:

@@ -7,10 +7,12 @@ from keytock.config import (
     ConfigStore,
     DEFAULT_PRESET,
     DEFAULT_VOLUMES,
+    MAX_SAVED_CUSTOM_SOUNDS,
     PRESET_LABELS,
     Settings,
     SoundRefError,
     builtin_ref,
+    custom_path_key,
     default_sounds,
     parse_builtin_ref,
     resolve_sound_ref,
@@ -28,6 +30,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.volumes, DEFAULT_VOLUMES)
         self.assertEqual(settings.sounds, default_sounds())
         self.assertEqual(settings.sounds["space"], "builtin:mechanical/space")
+        self.assertEqual(settings.custom_sounds, [])
         self.assertFalse(settings.autostart)
 
     def test_round_trip(self):
@@ -42,6 +45,7 @@ class SettingsTests(unittest.TestCase):
                 "space": "/tmp/space with spaces.wav",
                 "escape": "builtin:typewriter/escape",
             },
+            custom_sounds=["/tmp/space with spaces.wav", "/tmp/enter.ogg", "/tmp/click.wav"],
             autostart=True,
         )
         restored = Settings.from_dict(json.loads(json.dumps(original.to_dict())))
@@ -91,6 +95,64 @@ class SettingsTests(unittest.TestCase):
     def test_pitch_rounds_to_tenth(self):
         settings = Settings.from_dict({"pitch_range": 1.26})
         self.assertEqual(settings.pitch_range, 1.3)
+
+    def test_custom_sound_memory_round_trip(self):
+        settings = Settings(custom_sounds=["/tmp/a.wav", "/tmp/b.ogg"])
+        restored = Settings.from_dict(settings.to_dict())
+        self.assertEqual(restored.custom_sounds, ["/tmp/a.wav", "/tmp/b.ogg"])
+
+    def test_custom_sound_list_is_sanitized_and_capped(self):
+        items = ["/tmp/a.wav", "", "builtin:mechanical/normal", 42, " /tmp/b.ogg ",
+                 "/tmp/../tmp/a.wav", "~/click.wav"]
+        items += [f"/tmp/sound{i}.wav" for i in range(20)]
+        settings = Settings.from_dict({"custom_sounds": items})
+        self.assertEqual(settings.custom_sounds[:3], ["/tmp/a.wav", "/tmp/b.ogg", "~/click.wav"])
+        self.assertEqual(len(settings.custom_sounds), MAX_SAVED_CUSTOM_SOUNDS)
+        # Relative spelling of the same path is treated as a duplicate.
+        dupes = Settings.from_dict({
+            "custom_sounds": ["/tmp/click.wav", "/tmp/./click.wav", "~/click.wav", "~/./click.wav"],
+        })
+        self.assertEqual(dupes.custom_sounds, ["/tmp/click.wav", "~/click.wav"])
+        self.assertEqual(Settings.from_dict({"custom_sounds": "nope"}).custom_sounds, [])
+        self.assertEqual(Settings.from_dict({"custom_sounds": None}).custom_sounds, [])
+
+    def test_current_custom_selections_are_automatically_remembered(self):
+        settings = Settings.from_dict({
+            "sounds": {
+                "normal": "/tmp/one.wav",
+                "enter": "builtin:mechanical/enter",
+                "space": "/tmp/two.ogg",
+                "escape": "builtin:soft/escape",
+            },
+            "custom_sounds": [],
+        })
+        self.assertEqual(settings.custom_sounds, ["/tmp/one.wav", "/tmp/two.ogg"])
+
+        # Even when the saved list is full, current custom selections are kept.
+        full = [f"/tmp/old{i}.wav" for i in range(MAX_SAVED_CUSTOM_SOUNDS)]
+        settings = Settings.from_dict({
+            "sounds": {"normal": "/tmp/current.wav", "space": "/tmp/old0.wav"},
+            "custom_sounds": full,
+        })
+        self.assertEqual(len(settings.custom_sounds), MAX_SAVED_CUSTOM_SOUNDS)
+        self.assertIn("/tmp/current.wav", settings.custom_sounds)
+        self.assertEqual(settings.custom_sounds[0], "/tmp/current.wav")
+
+    def test_remember_custom_sound_uses_most_recent_order(self):
+        settings = Settings()
+        settings.remember_custom_sound("builtin:mechanical/normal")
+        settings.remember_custom_sound("")
+        self.assertEqual(settings.custom_sounds, [])
+        settings.remember_custom_sound("/tmp/a.wav")
+        settings.remember_custom_sound("/tmp/b.wav")
+        settings.remember_custom_sound("/tmp/./a.wav")
+        self.assertEqual(settings.custom_sounds, ["/tmp/./a.wav", "/tmp/b.wav"])
+        self.assertEqual(custom_path_key("~/x.wav"), str(Path.home() / "x.wav"))
+        for i in range(MAX_SAVED_CUSTOM_SOUNDS + 5):
+            settings.remember_custom_sound(f"/tmp/many{i}.wav")
+        self.assertEqual(len(settings.custom_sounds), MAX_SAVED_CUSTOM_SOUNDS)
+        self.assertEqual(settings.custom_sounds[0], f"/tmp/many{MAX_SAVED_CUSTOM_SOUNDS + 4}.wav")
+        self.assertNotIn("/tmp/a.wav", settings.custom_sounds)
 
 
 class SoundReferenceTests(unittest.TestCase):

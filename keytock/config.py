@@ -34,6 +34,10 @@ DEFAULT_VOLUMES = {
 DEFAULT_MASTER_VOLUME = 80
 DEFAULT_PITCH_RANGE = 1.2
 
+# How many previously chosen custom audio files each sound menu remembers
+# (most recently used first). Current custom selections are always included.
+MAX_SAVED_CUSTOM_SOUNDS = 12
+
 BUILTIN_PREFIX = "builtin:"
 
 
@@ -87,6 +91,33 @@ def sound_label(ref: str) -> str:
     return name or ref
 
 
+def custom_path_key(ref: str) -> str:
+    """Normalized comparison key for a custom sound path."""
+    return os.path.normpath(os.path.expanduser(str(ref)))
+
+
+def _coerce_custom_sounds(value: Any) -> list[str]:
+    """Validate the remembered custom-sound list, dropping duplicates/builtins."""
+    if not isinstance(value, list):
+        return []
+    saved: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, str):
+            continue
+        ref = item.strip()
+        if not ref or ref.startswith(BUILTIN_PREFIX):
+            continue
+        key = custom_path_key(ref)
+        if key in seen:
+            continue
+        seen.add(key)
+        saved.append(ref)
+        if len(saved) >= MAX_SAVED_CUSTOM_SOUNDS:
+            break
+    return saved
+
+
 def _coerce_bool(value: Any, default: bool) -> bool:
     return value if isinstance(value, bool) else default
 
@@ -135,7 +166,19 @@ class Settings:
     pitch_range: float = DEFAULT_PITCH_RANGE
     volumes: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_VOLUMES))
     sounds: dict[str, str] = field(default_factory=lambda: default_sounds())
+    custom_sounds: list[str] = field(default_factory=list)
     autostart: bool = False
+
+    def remember_custom_sound(self, ref: str) -> None:
+        """Move a custom audio file to the front of the remembered menu list."""
+        if not isinstance(ref, str) or parse_builtin_ref(ref) is not None:
+            return
+        ref = ref.strip()
+        if not ref:
+            return
+        key = custom_path_key(ref)
+        remaining = [item for item in self.custom_sounds if custom_path_key(item) != key]
+        self.custom_sounds = [ref, *remaining][:MAX_SAVED_CUSTOM_SOUNDS]
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -145,6 +188,7 @@ class Settings:
             "pitch_range": float(self.pitch_range),
             "volumes": {kind: int(self.volumes[kind]) for kind in KINDS},
             "sounds": {kind: str(self.sounds[kind]) for kind in KINDS},
+            "custom_sounds": [str(ref) for ref in self.custom_sounds],
             "autostart": bool(self.autostart),
         }
 
@@ -166,12 +210,24 @@ class Settings:
             kind: _coerce_ref(sounds_in.get(kind), kind, defaults.sounds[kind])
             for kind in KINDS
         }
+        # Remembered custom sounds come from the saved list; any custom file
+        # currently selected is guaranteed to be present too (handy for older
+        # settings files written before the list existed).
+        saved_custom = _coerce_custom_sounds(data.get("custom_sounds"))
+        current_custom = [
+            sounds[kind] for kind in KINDS if parse_builtin_ref(sounds[kind]) is None
+        ]
+        if current_custom:
+            seen = {custom_path_key(ref) for ref in saved_custom}
+            missing = [ref for ref in current_custom if custom_path_key(ref) not in seen]
+            saved_custom = (missing + saved_custom)[:MAX_SAVED_CUSTOM_SOUNDS]
         return cls(
             enabled=_coerce_bool(data.get("enabled"), defaults.enabled),
             master_volume=_coerce_volume(data.get("master_volume"), defaults.master_volume),
             pitch_range=_coerce_pitch(data.get("pitch_range"), defaults.pitch_range),
             volumes=volumes,
             sounds=sounds,
+            custom_sounds=saved_custom,
             autostart=_coerce_bool(data.get("autostart"), defaults.autostart),
         )
 

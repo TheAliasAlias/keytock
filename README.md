@@ -39,9 +39,14 @@ Cinnamon system tray (AppIndicator).
 - **Native desktop integration**
   - Cinnamon system tray icon with a quick menu: **Open KeyTock**,
     **Sounds enabled** (one-click pause/resume) and **Quit KeyTock**
-  - The tray icon switches to a grey, crossed-out variant and a "paused"
-    tooltip while sounds are disabled, so the state is visible without opening
-    the window or menu
+  - The tray icon is a monochrome symbolic glyph that follows the panel text
+    color (black on light panels, white on dark ones). While sounds are disabled
+    it swaps the sound waves for a slash and gains a "paused" tooltip, so the
+    state is visible without opening the window or menu
+  - **Remembers custom sounds:** every custom audio file you choose is kept in a
+    most-recently-used **Saved custom sounds** section of each row's sound menu,
+    so you can switch between your custom setups and the built-in sets without
+    picking files again
   - Closing the window hides it to the tray and shows a one-time notification
     pointing to the tray icon; **Quit KeyTock** in the footer or tray stops the
     entire application
@@ -128,9 +133,19 @@ to update the installed copy.
 Each row (Regular keys, Enter, Space, Escape) has:
 
 - A **sound button** showing the current sound. Click it to pick one of the
-  built-in sets or **Choose audio file…**. Custom files are stored by absolute
-  path. If a custom file later goes missing, the button shows `(missing)` and
-  the row falls back to the built-in Mechanical sound for that category.
+  built-in sets, a previously chosen custom file, or **Choose audio file…**.
+  Custom files are stored by absolute path.
+  - Every custom file you choose is added to a **Saved custom sounds** list
+    (most recently used first, up to 12 entries). The list is shared by all four
+    rows, so a file picked for Space can also be selected for Regular keys,
+    Enter or Escape.
+  - The list is saved in `settings.json` and survives restarts. Selecting a
+    built-in sound or another custom file does not remove the saved entry.
+  - Duplicate filenames from different folders are disambiguated with their
+    parent folder name. A file that has moved or been deleted is marked
+    `(missing)`; selecting it shows an error and leaves the current sound alone.
+    If the row's current custom file is missing at startup, the button shows
+    `(missing)` and that row falls back to the built-in Mechanical sound.
 - A **volume slider** for that category.
 - A **Test** button that plays a preview regardless of whether sounds are
   paused. The preview uses the current volumes and random pitch range.
@@ -156,11 +171,13 @@ The Cinnamon tray icon has three menu entries:
 3. **Quit KeyTock** — stops the listener, audio engine and tray icon and exits
    the entire application.
 
-While sounds are paused, the tray icon changes from the colorful KeyTock logo
-to a grey, crossed-out keycap icon (and the tooltip becomes "KeyTock — paused").
-Pausing keeps the listener and settings intact. Closing the window hides it to
-the tray and shows a one-time notification, "KeyTock is still running — click
-the tray icon to pause sounds or quit KeyTock."
+The tray uses a **monochrome symbolic** icon rather than the colorful app logo:
+a keycap with bars and sound waves, recolored automatically to match the
+Cinnamon panel foreground (black on a light panel, white on a dark panel). While
+sounds are paused, the waves are replaced by a slash and the tooltip becomes
+"KeyTock — paused". Pausing keeps the listener and settings intact. Closing the
+window hides it to the tray and shows a one-time notification, "KeyTock is still
+running — click the tray icon to pause sounds or quit KeyTock."
 
 Use **Quit** in the window footer or **Quit KeyTock** in the tray menu to stop
 the process completely. If AppIndicator bindings are missing, KeyTock still
@@ -238,14 +255,17 @@ python3 tools/make_icons.py        # regenerate PNGs for the active and muted SV
 | Installed app | `~/.local/share/keytock/` |
 | Launcher | `~/.local/bin/keytock` |
 | Menu entry | `~/.local/share/applications/io.github.keytock.KeyTock.desktop` |
-| Icons | `~/.local/share/icons/hicolor/{scalable,24x24,...,256x256}/apps/keytock*` (active and muted variants) |
+| Icons | `~/.local/share/icons/hicolor/{scalable,24x24,...,256x256}/apps/keytock*` (colour app icons plus active/paused symbolic tray variants) |
 
 `settings.json` stores `enabled`, `master_volume`, `pitch_range`, per-category
-`volumes` and `sounds`, and `autostart`. Built-in sounds are stored as
-`builtin:<preset>/<kind>` so moving the app does not break them; custom sounds
-are absolute paths. Invalid or out-of-range values in the file are clamped or
-ignored per field on load, and saves are atomic (write temporary file, then
-rename).
+`volumes` and `sounds`, the remembered `custom_sounds` list, and `autostart`.
+Built-in sounds are stored as `builtin:<preset>/<kind>` so moving the app does
+not break them; custom sounds are absolute paths. `custom_sounds` holds up to 12
+custom paths in most-recently-used order; invalid entries (non-strings, blanks,
+built-in references, duplicates) are dropped on load, and any custom file
+currently selected in `sounds` is automatically kept in the list. Invalid or
+out-of-range values in the file are clamped or ignored per field on load, and
+saves are atomic (write temporary file, then rename).
 
 ## Troubleshooting
 
@@ -286,9 +306,10 @@ python3 -m unittest discover -s tests -v
 The suite covers key classification, settings validation and persistence,
 autostart desktop entries, audio decoding, pitch/volume mixing and clipping,
 engine output/failure recovery, sysfs keyboard discovery, evdev event parsing,
-FIFO-device key playback, banner/playback logic, and bundled active/muted icons
-and sound assets. GitHub Actions runs the same suite on every push and pull
-request (`.github/workflows/tests.yml`).
+FIFO-device key playback, banner/playback logic, remembered custom-sound
+validation/order/capping, and bundled colour + symbolic icon and sound assets.
+GitHub Actions runs the same suite on every push and pull request
+(`.github/workflows/tests.yml`).
 
 For the module map, thread model, input/audio data flow and failure handling,
 see [`docs/architecture.md`](docs/architecture.md). Contribution guidance lives
@@ -333,6 +354,9 @@ install.sh                  per-user install / uninstall
   PulseAudio server to silently swallow every clip after the first underrun.)
 - **No release-triggered audio** means the engine never needs to remember which
   physical key was pressed, which keeps the listener stateless and private.
-- **Built-in icons** use a teal-to-violet keycap with equalizer bars and sound
-  waves, plus a grey crossed-out variant for the paused tray state. Both are
-  exported to the tray, window and installed icon theme.
+- **Icons** come in two families. The window/menu app icon is a teal-to-violet
+  keycap with equalizer bars and waves (plus a grey crossed-out paused variant).
+  The tray uses separate **symbolic** glyphs (`keytock-symbolic`,
+  `keytock-muted-symbolic`): monochrome keycap-with-waves and
+  keycap-with-slash, transparent background, recolored by the panel so the tray
+  always matches light or dark panel foregrounds instead of showing color.
