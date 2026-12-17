@@ -29,19 +29,25 @@ refresh_caches() {
     fi
 }
 
-ICON_NAMES="keytock keytock-muted keytock-symbolic keytock-muted-symbolic"
+ICON_NAMES="keytock-mono keytock-mono-muted"
+# Icon names shipped by older KeyTock versions; cleaned up so the menu/tray do
+# not keep pointing at the old coloured or black-on-transparent artwork.
+LEGACY_ICON_NAMES="keytock keytock-muted keytock-symbolic keytock-muted-symbolic"
 
-remove_icons() {
-    local name
-    for name in $ICON_NAMES; do
+_remove_icon_names() {
+    local name size
+    for name in "$@"; do
         rm -f "$ICON_ROOT/scalable/apps/${name}.svg"
     done
-    local size
     for size in 24 32 48 64 128 256; do
-        for name in $ICON_NAMES; do
+        for name in "$@"; do
             rm -f "$ICON_ROOT/${size}x${size}/apps/${name}.png"
         done
     done
+}
+
+remove_icons() {
+    _remove_icon_names $ICON_NAMES $LEGACY_ICON_NAMES
 }
 
 uninstall() {
@@ -133,7 +139,8 @@ if [ -e "$LAUNCHER" ] && [ ! -L "$LAUNCHER" ]; then
 fi
 ln -sfn "$DATA_DIR/bin/keytock" "$LAUNCHER"
 
-# Icons: colour app icons, plus monochrome symbolic tray variants (active/paused)
+# Icons: the same monochrome white glyph tile used by the tray, menu and window
+_remove_icon_names $LEGACY_ICON_NAMES
 for name in $ICON_NAMES; do
     cp "$SOURCE_DIR/assets/${name}.svg" "$ICON_ROOT/scalable/apps/${name}.svg"
 done

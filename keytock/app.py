@@ -50,8 +50,7 @@ from .resources import (  # noqa: E402
     APP_NAME,
     ICON_64,
     ICON_128,
-    ICON_TRAY_64,
-    ICON_TRAY_MUTED_64,
+    ICON_MUTED_64,
     VERSION,
 )
 
@@ -619,13 +618,15 @@ class KeyTockController:
             return
 
         theme = Gtk.IconTheme.get_default()
-        active_in_theme = theme is not None and theme.has_icon("keytock-symbolic")
-        muted_in_theme = theme is not None and theme.has_icon("keytock-muted-symbolic")
-        # Symbolic names/paths are recolored by the Cinnamon panel, keeping the
-        # tray glyph monochrome (black or white to match the panel text color).
-        self._tray_icon_active = "keytock-symbolic" if active_in_theme else str(ICON_TRAY_64)
+        active_in_theme = theme is not None and theme.has_icon("keytock-mono")
+        muted_in_theme = theme is not None and theme.has_icon("keytock-mono-muted")
+        # The same non-symbolic monochrome tile icon is used for the tray, the
+        # desktop entry, the window and the hero header. Its glyph is white on a
+        # dark tile, so Cinnamon displays it as-is instead of recoloring it to
+        # the panel foreground (which made a black-on-black tray glyph).
+        self._tray_icon_active = "keytock-mono" if active_in_theme else str(ICON_64)
         self._tray_icon_muted = (
-            "keytock-muted-symbolic" if muted_in_theme else str(ICON_TRAY_MUTED_64)
+            "keytock-mono-muted" if muted_in_theme else str(ICON_MUTED_64)
         )
         initial_icon = (
             self._tray_icon_active if self.settings.enabled else self._tray_icon_muted
@@ -1202,7 +1203,7 @@ class KeyTockController:
             notification.set_body(
                 "Click the tray icon to pause sounds or quit KeyTock."
             )
-            notification.set_icon(Gio.ThemedIcon.new("keytock"))
+            notification.set_icon(Gio.ThemedIcon.new("keytock-mono"))
             self.app.send_notification("keytock-hidden", notification)
         except Exception:
             pass

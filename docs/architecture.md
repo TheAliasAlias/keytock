@@ -49,7 +49,7 @@ widgets.
 | `keytock/autostart.py` | XDG autostart desktop entry creation/removal and `Exec` quoting. |
 | `keytock/resources.py` | App identity (`io.github.keytock.KeyTock`), version, asset/sound paths. |
 | `tools/generate_sounds.py` | Deterministic synthesis of the 12 built-in WAV sounds. |
-| `tools/make_icons.py` | Rasterizes the colour and symbolic (active/muted) SVG icons into PNG sizes. |
+| `tools/make_icons.py` | Rasterizes the monochrome SVG icons (active and paused) into PNG sizes. |
 | `data/io.github.keytock.KeyTock.desktop.in` | Desktop-entry template used by `install.sh`. |
 
 ## Threads and ownership
@@ -276,20 +276,34 @@ AppIndicator3 fallback). Its menu is:
 3. **Quit KeyTock** — invokes `_quit`, which stops the backend, flushes settings,
    stops the audio worker and quits the application.
 
-The tray deliberately does **not** use the colour app logo. It uses the
-monochrome symbolic assets `assets/keytock-symbolic.svg` / `.png` (keycap, bars
-and sound waves) and `assets/keytock-muted-symbolic.svg` / `.png` (keycap, bars
-and a slash) so Cinnamon's tray can recolor the glyph to match the panel
-foreground: black on light panels, white on dark panels. After `install.sh` the
-indicator is given the icon-theme names `keytock-symbolic` and
-`keytock-muted-symbolic`; when run from a checkout without those icons
-installed, it gets absolute paths to the `*-symbolic-64.png` files. The
-`symbolic` token in the name matters: the Cinnamon status-icon handler switches
-such files from full-colour bitmap loading to symbolic/GFileIcon recolouring.
-This was verified via the exported StatusNotifierItem properties (`IconName`
-switches between the active and muted symbolic icon, and the title becomes
-"KeyTock — paused"). The colour app icons remain in use for the window, desktop
-entry and menu launcher.
+All app surfaces share one monochrome icon family rather than using a colored
+logo or the old black-on-transparent symbolic glyphs:
+
+- `assets/keytock-mono.svg` / `.png` — a white keycap with dark equalizer bars
+  and white sound waves on a neutral dark rounded-square tile.
+- `assets/keytock-mono-muted.svg` / `.png` — the same tile with a white slash
+  instead of waves, used only for the paused tray state.
+
+The active icon is used for the tray (`keytock-mono`), desktop entry
+(`Icon=keytock-mono` in the installer template and autostart file), window icon
+(`ICON_128`), window hero header (`ICON_64`) and notifications. The muted icon
+is what the tray switches to when sounds are disabled.
+
+The tray indicator is given the icon-theme names `keytock-mono` and
+`keytock-mono-muted` after `install.sh`; when run from a checkout without those
+icons installed, it gets absolute paths to `assets/keytock-mono-64.png` and
+`assets/keytock-mono-muted-64.png`. The names deliberately avoid `symbolic`:
+Cinnamon treats anything matching `symbolic` as a symbolic icon and recolors
+its alpha mask to the panel foreground. A black symbolic glyph therefore became
+invisible black-on-black on a dark panel. Non-symbolic icons are loaded as
+full-colour textures, so the dark tile stays dark and the white glyph stays
+white regardless of panel color.
+
+Verified through the exported StatusNotifierItem properties: `IconName` switches
+between `keytock-mono` and `keytock-mono-muted`, and the title becomes
+"KeyTock — paused". `install.sh` removes legacy icon names (`keytock`,
+`keytock-muted`, `keytock-symbolic`, `keytock-muted-symbolic`) before copying
+the new icons so cached menu/tray artwork from older versions is replaced.
 
 Closing the window hides it and sends a one-time desktop notification; if
 AppIndicator is unavailable, closing quits instead of trapping a hidden
@@ -322,7 +336,7 @@ The unit suite uses stdlib `unittest` and avoids real audio devices or displays:
   fallback, a fake sink for playback/failure recovery, and buffer-constant
   regression guards.
 - Asset checks: all 12 WAVs have valid format, duration, peak/RMS and activity;
-  all colour and symbolic active/muted icons exist; and custom-sound memory
+  all monochrome active/paused icons exist; and custom-sound memory
   validation, MRU ordering, deduplication, capping and legacy-config merging.
 
 Manual/integration verification performed during development went further:

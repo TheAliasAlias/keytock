@@ -17,16 +17,6 @@ from keytock.resources import (
     ICON_MUTED_256,
     ICON_MUTED_SVG,
     ICON_SVG,
-    ICON_TRAY_24,
-    ICON_TRAY_64,
-    ICON_TRAY_128,
-    ICON_TRAY_256,
-    ICON_TRAY_MUTED_24,
-    ICON_TRAY_MUTED_64,
-    ICON_TRAY_MUTED_128,
-    ICON_TRAY_MUTED_256,
-    ICON_TRAY_MUTED_SVG,
-    ICON_TRAY_SVG,
     SOUNDS_DIR,
 )
 
@@ -67,17 +57,18 @@ class BuiltinAssetTests(unittest.TestCase):
     def test_icons_are_packaged(self):
         for icon in (ICON_SVG, ICON_24, ICON_64, ICON_128, ICON_256,
                      ICON_MUTED_SVG, ICON_MUTED_24, ICON_MUTED_64,
-                     ICON_MUTED_128, ICON_MUTED_256,
-                     ICON_TRAY_SVG, ICON_TRAY_24, ICON_TRAY_64, ICON_TRAY_128, ICON_TRAY_256,
-                     ICON_TRAY_MUTED_SVG, ICON_TRAY_MUTED_24, ICON_TRAY_MUTED_64,
-                     ICON_TRAY_MUTED_128, ICON_TRAY_MUTED_256):
+                     ICON_MUTED_128, ICON_MUTED_256):
             self.assertTrue(icon.is_file(), icon)
             self.assertGreater(icon.stat().st_size, 300, icon)
         self.assertIn("<svg", ICON_SVG.read_text(encoding="utf-8"))
         self.assertIn("<svg", ICON_MUTED_SVG.read_text(encoding="utf-8"))
-        self.assertIn("<svg", ICON_TRAY_SVG.read_text(encoding="utf-8"))
-        self.assertIn("<svg", ICON_TRAY_MUTED_SVG.read_text(encoding="utf-8"))
-        self.assertTrue((ASSETS_DIR / "keytock.svg").is_file())
+        # The single app/tray icon family is monochrome; the legacy coloured and
+        # symbolic-only artwork should not linger in the asset directory.
+        self.assertEqual(ICON_SVG.name, "keytock-mono.svg")
+        self.assertEqual(ICON_MUTED_SVG.name, "keytock-mono-muted.svg")
+        self.assertFalse(any(ASSETS_DIR.glob("keytock-symbolic*")))
+        self.assertFalse((ASSETS_DIR / "keytock.svg").exists())
+        self.assertFalse((ASSETS_DIR / "keytock-muted.svg").exists())
 
 
 if __name__ == "__main__":

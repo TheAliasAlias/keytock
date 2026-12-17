@@ -28,7 +28,7 @@ class AutostartTests(unittest.TestCase):
         self.assertIn("Type=Application", entry)
         self.assertIn("Name=KeyTock", entry)
         self.assertIn('Exec="/opt/Key Tock/bin/keytock" --minimized', entry)
-        self.assertIn("Icon=keytock", entry)
+        self.assertIn("Icon=keytock-mono", entry)
         self.assertIn("X-GNOME-Autostart-enabled=true", entry)
         self.assertTrue(entry.endswith("\n"))
 

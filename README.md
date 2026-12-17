@@ -39,10 +39,11 @@ Cinnamon system tray (AppIndicator).
 - **Native desktop integration**
   - Cinnamon system tray icon with a quick menu: **Open KeyTock**,
     **Sounds enabled** (one-click pause/resume) and **Quit KeyTock**
-  - The tray icon is a monochrome symbolic glyph that follows the panel text
-    color (black on light panels, white on dark ones). While sounds are disabled
-    it swaps the sound waves for a slash and gains a "paused" tooltip, so the
-    state is visible without opening the window or menu
+  - The tray icon is a **white monochrome glyph on a dark square tile**, so it
+    stays visible on dark and light panels. It is the same non-coloured icon
+    used for the application menu entry, window icon and in-window header. While
+    sounds are disabled the sound waves are replaced by a slash and the tooltip
+    becomes "KeyTock — paused"
   - **Remembers custom sounds:** every custom audio file you choose is kept in a
     most-recently-used **Saved custom sounds** section of each row's sound menu,
     so you can switch between your custom setups and the built-in sets without
@@ -171,13 +172,16 @@ The Cinnamon tray icon has three menu entries:
 3. **Quit KeyTock** — stops the listener, audio engine and tray icon and exits
    the entire application.
 
-The tray uses a **monochrome symbolic** icon rather than the colorful app logo:
-a keycap with bars and sound waves, recolored automatically to match the
-Cinnamon panel foreground (black on a light panel, white on a dark panel). While
-sounds are paused, the waves are replaced by a slash and the tooltip becomes
-"KeyTock — paused". Pausing keeps the listener and settings intact. Closing the
-window hides it to the tray and shows a one-time notification, "KeyTock is still
-running — click the tray icon to pause sounds or quit KeyTock."
+KeyTock uses one **non-coloured icon family everywhere**: a white keycap with
+dark equalizer bars and white sound waves on a dark rounded-square tile. The
+tray, application menu, window icon and window hero header all use this same
+artwork. The dark tile plus white glyph stays visible on dark or light panels
+and is not left to the panel to recolor. While sounds are paused, the tray swaps
+in the matching variant with a white slash instead of waves and the tooltip
+becomes "KeyTock — paused". Pausing keeps the listener and settings intact.
+Closing the window hides it to the tray and shows a one-time notification,
+"KeyTock is still running — click the tray icon to pause sounds or quit
+KeyTock."
 
 Use **Quit** in the window footer or **Quit KeyTock** in the tray menu to stop
 the process completely. If AppIndicator bindings are missing, KeyTock still
@@ -255,7 +259,7 @@ python3 tools/make_icons.py        # regenerate PNGs for the active and muted SV
 | Installed app | `~/.local/share/keytock/` |
 | Launcher | `~/.local/bin/keytock` |
 | Menu entry | `~/.local/share/applications/io.github.keytock.KeyTock.desktop` |
-| Icons | `~/.local/share/icons/hicolor/{scalable,24x24,...,256x256}/apps/keytock*` (colour app icons plus active/paused symbolic tray variants) |
+| Icons | `~/.local/share/icons/hicolor/{scalable,24x24,...,256x256}/apps/keytock-mono*` (active and paused variants of the monochrome icon) |
 
 `settings.json` stores `enabled`, `master_volume`, `pitch_range`, per-category
 `volumes` and `sounds`, the remembered `custom_sounds` list, and `autostart`.
@@ -307,7 +311,7 @@ The suite covers key classification, settings validation and persistence,
 autostart desktop entries, audio decoding, pitch/volume mixing and clipping,
 engine output/failure recovery, sysfs keyboard discovery, evdev event parsing,
 FIFO-device key playback, banner/playback logic, remembered custom-sound
-validation/order/capping, and bundled colour + symbolic icon and sound assets.
+validation/order/capping, and bundled monochrome icon and sound assets.
 GitHub Actions runs the same suite on every push and pull request
 (`.github/workflows/tests.yml`).
 
@@ -328,7 +332,7 @@ keytock/
   keys.py                   four-category key classification
   resources.py              app paths and constants
 sounds/<preset>/<kind>.wav  generated built-in sound sets
-assets/                     icon SVGs and PNG sizes (active and muted)
+assets/                     monochrome app/tray icon SVGs and PNG sizes (active and paused)
 tools/                      sound and icon generators
 data/                       desktop-entry template
 docs/                       screenshot and architecture notes
@@ -354,9 +358,11 @@ install.sh                  per-user install / uninstall
   PulseAudio server to silently swallow every clip after the first underrun.)
 - **No release-triggered audio** means the engine never needs to remember which
   physical key was pressed, which keeps the listener stateless and private.
-- **Icons** come in two families. The window/menu app icon is a teal-to-violet
-  keycap with equalizer bars and waves (plus a grey crossed-out paused variant).
-  The tray uses separate **symbolic** glyphs (`keytock-symbolic`,
-  `keytock-muted-symbolic`): monochrome keycap-with-waves and
-  keycap-with-slash, transparent background, recolored by the panel so the tray
-  always matches light or dark panel foregrounds instead of showing color.
+- **Icons** are deliberately monochrome and shared: `keytock-mono` (white
+  keycap, dark equalizer bars, white waves on a neutral dark rounded-square
+  tile) is used for the tray, desktop entry, window icon and window header.
+  `keytock-mono-muted` is the paused tray variant with a white slash instead of
+  waves. The icons are ordinary non-symbolic images, so Cinnamon shows the white
+  glyph as drawn instead of recoloring it to the panel foreground. The installer
+  removes legacy icon names from older versions so the menu and tray do not keep
+  showing the old artwork.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rasterize assets/keytock.svg into the PNG sizes used by the tray and installer."""
+"""Rasterize the monochrome KeyTock icon SVGs into the PNG sizes used by the app and installer."""
 
 from __future__ import annotations
 
@@ -9,12 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 SIZES = (24, 32, 48, 64, 128, 256)
-ICONS = (
-    "keytock",
-    "keytock-muted",
-    "keytock-symbolic",
-    "keytock-muted-symbolic",
-)
+ICONS = ("keytock-mono", "keytock-mono-muted")
 
 
 def main() -> int:
